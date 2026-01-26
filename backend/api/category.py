@@ -26,7 +26,7 @@ class NormalizeRequest(BaseModel):
     input_type: str = "query"  # "query" | "more" | "change"
 
 
-@router.get("/types")
+# 这些函数将被 main.py 调用，服务实例会作为参数传递
 async def get_types(category_service: CategoryService):
     """获取电影类型列表"""
     try:
@@ -35,7 +35,6 @@ async def get_types(category_service: CategoryService):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/query")
 async def query(request: QueryRequest, category_service: CategoryService):
     """发送类型查询"""
     try:
@@ -46,7 +45,6 @@ async def query(request: QueryRequest, category_service: CategoryService):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/normalize")
 async def normalize_input(request: NormalizeRequest, category_service: CategoryService):
     """规范化类型输入"""
     try:

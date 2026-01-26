@@ -3,7 +3,7 @@
 """
 from typing import List, Dict, Optional
 from backend.models.model_loader import ModelLoader
-from backend.models.generator import generate_chat, extract_sid_from_text
+from backend.models.generator import generate_chat, clean_text, extract_recommendations_from_response
 from backend.utils.prompt_builder import (
     build_task8_user_history_message,
     build_task8_user_feedback_like,
@@ -29,18 +29,19 @@ class DialogueService:
         """
         初始化对话（基于历史序列）
         
-        history: parent_asin列表
+        history: parent_asin列表（不限制数量）
         返回: {"messages": [...], "recommendations": [...]}
         """
         # 转换为semantic_id并获取商品信息
-        items = self.data_service.get_items_by_parent_asin_list(history[:3])  # 只取前3个
+        items = self.data_service.get_items_by_parent_asin_list(history)  # 不限制数量
         if not items:
             return {"messages": [], "recommendations": []}
         
+        # 使用所有商品构建消息（不限制数量）
         sids = [item["semantic_id"] for item in items]
         titles = [item["title"] for item in items]
         
-        # 构建用户消息
+        # 构建包含所有商品的消息（使用模板函数）
         user_message = build_task8_user_history_message(sids, titles)
         
         # 生成助手回复
@@ -52,10 +53,20 @@ class DialogueService:
             max_new_tokens=self.max_new_tokens,
             device=self.device
         )
-        messages.append({"role": "assistant", "content": assistant_response})
         
-        # 提取推荐商品
-        recommendations = self._extract_recommendations_from_response(assistant_response)
+        # 清理文本：替换semantic_id为parent_asin (title)格式，去掉特殊标记
+        def sid_to_item(sid_str):
+            return self.data_service.get_item_by_sid(sid_str)
+        
+        cleaned_response = clean_text(assistant_response, sid_to_title_func=None, sid_to_item_func=sid_to_item, format_style='asin_title')
+        messages.append({"role": "assistant", "content": cleaned_response})
+        
+        # 提取推荐商品（使用原始响应，因为提取需要sid）
+        recommendations = extract_recommendations_from_response(
+            assistant_response, 
+            self.data_service, 
+            normalize_categories
+        )
         
         return {
             "messages": messages,
@@ -83,30 +94,23 @@ class DialogueService:
             device=self.device
         )
         
-        # 提取推荐商品
-        recommendations = self._extract_recommendations_from_response(assistant_response)
+        # 清理文本：替换semantic_id为parent_asin (title)格式，去掉特殊标记
+        def sid_to_item(sid_str):
+            return self.data_service.get_item_by_sid(sid_str)
+        
+        cleaned_response = clean_text(assistant_response, sid_to_title_func=None, sid_to_item_func=sid_to_item, format_style='asin_title')
+        
+        # 提取推荐商品（使用原始响应，因为提取需要sid）
+        recommendations = extract_recommendations_from_response(
+            assistant_response, 
+            self.data_service, 
+            normalize_categories
+        )
         
         return {
-            "response": assistant_response,
+            "response": cleaned_response,
             "recommendations": recommendations
         }
-    
-    def _extract_recommendations_from_response(self, response: str) -> List[Dict]:
-        """从助手回复中提取推荐商品"""
-        # 提取semantic_id
-        sids = extract_sid_from_text(response)
-        
-        # 获取商品信息
-        recommendations = []
-        for sid in sids:
-            item = self.data_service.get_item_by_sid(sid)
-            if item:
-                # 添加类型信息
-                categories = item.get("categories", [])
-                item["category"] = normalize_categories(categories)
-                recommendations.append(item)
-        
-        return recommendations
     
     def normalize_user_input(
         self,

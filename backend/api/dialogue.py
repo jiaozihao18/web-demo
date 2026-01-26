@@ -31,7 +31,7 @@ class NormalizeRequest(BaseModel):
     input_type: str = "history"  # "history" | "feedback_like" | "feedback_dislike"
 
 
-@router.post("/message")
+# 这些函数将被 main.py 调用，服务实例会作为参数传递
 async def send_message(request: SendMessageRequest, dialogue_service: DialogueService):
     """发送消息"""
     try:
@@ -42,7 +42,6 @@ async def send_message(request: SendMessageRequest, dialogue_service: DialogueSe
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/init")
 async def init_dialogue(request: InitDialogueRequest, dialogue_service: DialogueService):
     """初始化对话"""
     try:
@@ -52,7 +51,6 @@ async def init_dialogue(request: InitDialogueRequest, dialogue_service: Dialogue
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/normalize")
 async def normalize_input(request: NormalizeRequest, dialogue_service: DialogueService):
     """规范化用户输入"""
     try:

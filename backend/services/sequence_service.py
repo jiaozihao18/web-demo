@@ -3,9 +3,10 @@
 """
 from typing import List, Dict, Optional
 from backend.models.model_loader import ModelLoader
-from backend.models.generator import generate_with_beam_search, generate_with_default_params, extract_sid_from_text, extract_sid_and_reason
+from backend.models.generator import generate_with_beam_search, generate_with_default_params, extract_sid_from_text, extract_sid_and_reason, clean_text
 from backend.utils.prompt_builder import build_task3_prompt, build_task5_prompt
 from backend.services.data_service import DataService
+from backend.services.recbole_service import RecBoleService
 
 
 class SequenceService:
@@ -19,6 +20,16 @@ class SequenceService:
         self.tokenizer = model_loader.get_tokenizer()
         self.device = config["model"]["device"]
         self.max_new_tokens = config["model"]["max_new_tokens"]
+        
+        # 初始化 RecBole 序列模型服务（如果配置了）
+        self.recbole_service = None
+        if config.get("recbole") and config["recbole"].get("model_file"):
+            try:
+                self.recbole_service = RecBoleService(config["recbole"]["model_file"])
+                print("RecBole 序列模型加载成功")
+            except Exception as e:
+                print(f"RecBole 序列模型加载失败: {e}")
+                self.recbole_service = None
     
     def recommend(self, history: List[str], topk: int = 5) -> List[Dict]:
         """
@@ -63,6 +74,32 @@ class SequenceService:
         
         return recommendations
     
+    def recommend_with_recbole(self, history: List[str], topk: int = 5) -> List[Dict]:
+        """
+        使用 RecBole 序列模型生成推荐
+        
+        history: parent_asin列表
+        返回: 推荐商品列表
+        """
+        if self.recbole_service is None:
+            return []
+        
+        try:
+            # 使用序列模型预测
+            recommended_asins = self.recbole_service.recommend(history, topk)
+            
+            # 获取商品信息
+            recommendations = []
+            for parent_asin in recommended_asins:
+                item = self.data_service.get_item_by_parent_asin(parent_asin)
+                if item:
+                    recommendations.append(item)
+            
+            return recommendations
+        except Exception as e:
+            print(f"RecBole 推荐失败: {e}")
+            return []
+    
     def recommend_with_reason(self, history: List[str]) -> Dict:
         """
         生成推荐理由
@@ -98,9 +135,12 @@ class SequenceService:
             item = self.data_service.get_item_by_sid(sid)
             if item:
                 recommended_item = item
-                # 将reason中的semantic_id替换为title
-                reason = reason.replace(f"商品{sid}", item["title"])
-                reason = reason.replace(sid, item["title"])
+        
+        # 清理文本：替换semantic_id为title，去掉特殊标记
+        def sid_to_item(sid_str):
+            return self.data_service.get_item_by_sid(sid_str)
+        
+        reason = clean_text(reason, sid_to_title_func=None, sid_to_item_func=sid_to_item)
         
         return {
             "reason": reason,

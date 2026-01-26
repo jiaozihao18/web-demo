@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>商品推荐系统 Demo</title>
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
     <div class="container">
@@ -28,16 +28,42 @@
 
             <div class="section">
                 <h2>历史序列</h2>
-                <div id="history-sequence" class="history-list"></div>
-                <div class="button-group">
+                <div class="sample-sequences-section">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+                        <h3 style="margin: 0; color: #667eea; font-size: 1.2em;">示例序列</h3>
+                        <button id="refresh-sample-sequences" class="btn btn-small btn-primary">🔄 刷新示例序列</button>
+                    </div>
+                    <div id="sample-sequences-container" class="sample-sequences-container"></div>
+                </div>
+                <div style="margin-top: 20px; margin-bottom: 15px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <h3 style="margin: 0; color: #667eea; font-size: 1.2em;">已选商品序列</h3>
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <span id="history-count" style="color: #666; font-size: 0.9em;">0 个商品</span>
+                            <button id="clear-history" class="btn btn-small btn-secondary" style="display: none;">清空</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="history-sequence" class="item-grid"></div>
+                <div class="button-group" style="margin-top: 20px;">
                     <button id="generate-recommend" class="btn btn-primary">生成推荐</button>
                     <button id="generate-reason" class="btn btn-secondary">生成推荐理由</button>
+                    <button id="judge-recommendations" class="btn btn-secondary">🤖 大模型评比</button>
                 </div>
             </div>
 
             <div class="section">
                 <h2>推荐结果</h2>
-                <div id="recommendations" class="item-grid"></div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                    <div>
+                        <h3 style="margin-bottom: 15px; color: #667eea; font-size: 1.1em;">LLM4Rec 推荐</h3>
+                        <div id="llm-recommendations" class="item-grid"></div>
+                    </div>
+                    <div>
+                        <h3 style="margin-bottom: 15px; color: #667eea; font-size: 1.1em;">序列模型推荐</h3>
+                        <div id="recbole-recommendations" class="item-grid"></div>
+                    </div>
+                </div>
             </div>
 
             <!-- 推荐理由对话框 -->
@@ -63,6 +89,7 @@
                     <div id="dialogue-item-selection" class="item-grid-small"></div>
                     <div class="input-group">
                         <input type="text" id="dialogue-input" placeholder="输入消息或选择商品..." class="input-field">
+                        <button id="dialogue-apply-template" class="btn btn-secondary" style="display: none;">应用对话模板</button>
                         <button id="dialogue-send" class="btn btn-primary">发送</button>
                     </div>
                     <div class="quick-buttons">
@@ -103,7 +130,7 @@
         <p>正在处理...</p>
     </div>
 
-    <script type="module" src="js/main.js"></script>
+    <script type="module" src="/static/js/main.js"></script>
 </body>
 </html>
 

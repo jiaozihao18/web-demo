@@ -44,6 +44,21 @@ export async function recommendWithReason(history) {
     });
 }
 
+export async function getSampleSequences(count = 10) {
+    return apiCall(`/api/sequence/samples?count=${count}`);
+}
+
+export async function judgeRecommendations(history, llm4recItem, recboleItem) {
+    return apiCall('/api/sequence/judge', {
+        method: 'POST',
+        body: JSON.stringify({
+            history: history,
+            llm4rec_item: llm4recItem,
+            recbole_item: recboleItem
+        }),
+    });
+}
+
 // 对话式推荐API
 export async function initDialogue(history) {
     return apiCall('/api/dialogue/init', {

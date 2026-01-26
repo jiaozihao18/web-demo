@@ -3,7 +3,7 @@
 """
 from typing import List, Dict, Optional
 from backend.models.model_loader import ModelLoader
-from backend.models.generator import generate_chat, extract_sid_from_text
+from backend.models.generator import generate_chat, clean_text, extract_recommendations_from_response
 from backend.utils.prompt_builder import (
     build_task9_user_query_message,
     build_task9_user_more_message,
@@ -55,30 +55,23 @@ class CategoryService:
             device=self.device
         )
         
-        # 提取推荐商品
-        recommendations = self._extract_recommendations_from_response(assistant_response)
+        # 清理文本：替换semantic_id为title，去掉特殊标记
+        def sid_to_item(sid_str):
+            return self.data_service.get_item_by_sid(sid_str)
+        
+        cleaned_response = clean_text(assistant_response, sid_to_title_func=None, sid_to_item_func=sid_to_item)
+        
+        # 提取推荐商品（使用原始响应，因为提取需要sid）
+        recommendations = extract_recommendations_from_response(
+            assistant_response, 
+            self.data_service, 
+            normalize_categories
+        )
         
         return {
-            "response": assistant_response,
+            "response": cleaned_response,
             "recommendations": recommendations
         }
-    
-    def _extract_recommendations_from_response(self, response: str) -> List[Dict]:
-        """从助手回复中提取推荐商品"""
-        # 提取semantic_id
-        sids = extract_sid_from_text(response)
-        
-        # 获取商品信息
-        recommendations = []
-        for sid in sids:
-            item = self.data_service.get_item_by_sid(sid)
-            if item:
-                # 添加类型信息
-                categories = item.get("categories", [])
-                item["category"] = normalize_categories(categories)
-                recommendations.append(item)
-        
-        return recommendations
     
     def normalize_category_input(self, user_input: str, input_type: str = "query") -> Dict:
         """

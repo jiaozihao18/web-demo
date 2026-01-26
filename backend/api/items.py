@@ -8,8 +8,8 @@ from backend.services.data_service import DataService
 router = APIRouter(prefix="/api/items", tags=["items"])
 
 
-@router.get("/random")
-async def get_random_items(count: int = 16, data_service: DataService = None):
+# 这些函数将被 main.py 调用，服务实例会作为参数传递
+async def get_random_items(count: int, data_service: DataService):
     """获取随机商品列表"""
     try:
         items = data_service.get_random_items(count)
@@ -18,8 +18,7 @@ async def get_random_items(count: int = 16, data_service: DataService = None):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.get("/{parent_asin}")
-async def get_item(parent_asin: str, data_service: DataService = None):
+async def get_item(parent_asin: str, data_service: DataService):
     """获取商品详情"""
     try:
         item = data_service.get_item_by_parent_asin(parent_asin)

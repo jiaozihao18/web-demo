@@ -1,13 +1,13 @@
 model:
-  model_name: "path/to/your/model"  # 替换为实际的模型路径
+  model_name: "/home/zihao/llm/llm4rec/checkpoints/Qwen3-1.7B-sft/final"  # 替换为实际的模型路径
   device: "cuda"  # 或 "cpu"
   max_new_tokens: 512
   default_topk: 5
 
 data:
-  mapping_df_path: "path/to/mapping_df.parquet"  # parent_asin <-> semantic_id映射
-  item_df_path: "path/to/item_df.parquet"  # 商品详细信息
-  sequences_df_path: "path/to/sequences_df.parquet"  # 序列数据（可选，用于随机商品）
+  mapping_df_path: "/home/zihao/llm/llm4rec/data/output_zh/Movies_and_TV_semantic_ids_with_images.parquet"  # parent_asin <-> semantic_id映射
+  item_df_path: "/home/zihao/llm/llm4rec/data/output_zh/Movies_and_TV_semantic_ids_with_images.parquet"  # 商品详细信息
+  sequences_df_path: "/home/zihao/llm/llm4rec/data/output_zh/Movies_and_TV_sequences_with_semantic_ids.parquet"  # 序列数据（可选，用于随机商品）
 
 server:
   host: "0.0.0.0"
@@ -16,4 +16,11 @@ server:
 
 frontend:
   static_path: "./frontend"
+
+recbole:
+  model_file: "/home/zihao/llm/llm4rec/recbole_eval/saved/BERT4Rec-Jan-26-2026_14-20-45.pth"  # RecBole 序列模型路径
+
+judge:
+  api_key: "xxx"  # 阿里云DashScope API Key
+  base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"  # API基础URL（可选，默认值）
 

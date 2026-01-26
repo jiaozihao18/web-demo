@@ -23,6 +23,7 @@ function setupDialogueEventListeners() {
         document.getElementById('dialogue-item-selection').style.display = 
             document.getElementById('dialogue-item-selection').style.display === 'none' ? 'grid' : 'none';
     });
+    document.getElementById('dialogue-apply-template').addEventListener('click', applyDialogueTemplate);
     document.getElementById('dialogue-like').addEventListener('click', () => {
         sendFeedback('like');
     });
@@ -33,7 +34,7 @@ function setupDialogueEventListeners() {
 
 async function loadDialogueItems() {
     try {
-        const data = await getRandomItems(12);
+        const data = await getRandomItems(16);
         dialogueCurrentItems = data.items;
         renderDialogueItems(data.items);
     } catch (error) {
@@ -68,9 +69,8 @@ function renderDialogueItems(items) {
         card.addEventListener('click', () => {
             if (!dialogueSelectedItems.find(i => i.parent_asin === item.parent_asin)) {
                 dialogueSelectedItems.push(item);
-                if (dialogueSelectedItems.length >= 3) {
-                    initDialogueFromItems();
-                }
+                addItemToInput(item);
+                updateApplyTemplateButton();
             }
         });
         
@@ -78,9 +78,36 @@ function renderDialogueItems(items) {
     });
 }
 
-async function initDialogueFromItems() {
-    if (dialogueSelectedItems.length < 3) {
-        alert('请至少选择3个商品');
+function addItemToInput(item) {
+    const input = document.getElementById('dialogue-input');
+    const currentValue = input.value.trim();
+    const itemText = `《${item.title}》`;
+    
+    if (currentValue) {
+        // 如果输入框已有内容，追加商品名称
+        input.value = currentValue + ' ' + itemText;
+    } else {
+        // 如果输入框为空，直接添加商品名称
+        input.value = itemText;
+    }
+    
+    // 聚焦到输入框末尾
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+}
+
+function updateApplyTemplateButton() {
+    const applyBtn = document.getElementById('dialogue-apply-template');
+    if (dialogueSelectedItems.length > 0) {
+        applyBtn.style.display = 'inline-block';
+    } else {
+        applyBtn.style.display = 'none';
+    }
+}
+
+async function applyDialogueTemplate() {
+    if (dialogueSelectedItems.length === 0) {
+        alert('请先选择商品');
         return;
     }
     
@@ -89,13 +116,40 @@ async function initDialogueFromItems() {
         const history = dialogueSelectedItems.map(item => item.parent_asin);
         const data = await initDialogue(history);
         dialogueMessages = data.messages;
+        
+        // 清空输入框和已选商品
+        document.getElementById('dialogue-input').value = '';
         dialogueSelectedItems = [];
+        updateApplyTemplateButton();
+        
         renderDialogueMessages();
     } catch (error) {
-        alert('初始化对话失败：' + error.message);
+        alert('应用模板失败：' + error.message);
     } finally {
         hideLoading();
     }
+}
+
+function extractItemsFromMessage(message) {
+    // 从消息中提取商品名称（《xxx》格式）
+    const itemPattern = /《([^》]+)》/g;
+    const matches = [];
+    let match;
+    while ((match = itemPattern.exec(message)) !== null) {
+        matches.push(match[1]);
+    }
+    
+    // 从已选商品中查找匹配的商品
+    const extractedItems = [];
+    matches.forEach(title => {
+        const item = dialogueCurrentItems.find(i => i.title === title) ||
+                     dialogueSelectedItems.find(i => i.title === title);
+        if (item && !extractedItems.find(i => i.parent_asin === item.parent_asin)) {
+            extractedItems.push(item);
+        }
+    });
+    
+    return extractedItems;
 }
 
 async function sendMessage() {
@@ -107,9 +161,81 @@ async function sendMessage() {
         return;
     }
     
+    // 如果这是第一条消息，需要初始化对话
+    if (dialogueMessages.length === 0) {
+        // 从输入框和已选商品中提取商品信息
+        const itemsFromMessage = extractItemsFromMessage(message || '');
+        const allItems = [...dialogueSelectedItems, ...itemsFromMessage];
+        
+        // 去重
+        const uniqueItems = [];
+        allItems.forEach(item => {
+            if (!uniqueItems.find(i => i.parent_asin === item.parent_asin)) {
+                uniqueItems.push(item);
+            }
+        });
+        
+        if (uniqueItems.length > 0) {
+            // 使用商品初始化对话
+            showLoading();
+            try {
+                const history = uniqueItems.map(item => item.parent_asin);
+                const initData = await initDialogue(history);
+                dialogueMessages = initData.messages;
+                
+                // 如果输入框中有额外文字（除了商品名称），添加为用户消息
+                let remainingMessage = message;
+                uniqueItems.forEach(item => {
+                    remainingMessage = remainingMessage.replace(`《${item.title}》`, '').trim();
+                });
+                
+                if (remainingMessage) {
+                    dialogueMessages.push({ role: 'user', content: remainingMessage });
+                    // 发送这条消息
+                    const data = await sendDialogueMessage(dialogueMessages);
+                    dialogueMessages.push({ role: 'assistant', content: data.response });
+                }
+                
+                // 清空输入框和已选商品
+                input.value = '';
+                dialogueSelectedItems = [];
+                updateApplyTemplateButton();
+                
+                renderDialogueMessages();
+            } catch (error) {
+                alert('发送消息失败：' + error.message);
+            } finally {
+                hideLoading();
+            }
+            return;
+        } else if (message) {
+            // 如果没有商品，但有消息，直接发送
+            dialogueMessages.push({ role: 'user', content: message });
+            input.value = '';
+            
+            showLoading();
+            try {
+                const data = await sendDialogueMessage(dialogueMessages);
+                dialogueMessages.push({ role: 'assistant', content: data.response });
+                renderDialogueMessages();
+            } catch (error) {
+                alert('发送消息失败：' + error.message);
+                dialogueMessages.pop();
+            } finally {
+                hideLoading();
+            }
+            return;
+        }
+    }
+    
+    // 普通消息发送（对话已初始化）
     if (message) {
         dialogueMessages.push({ role: 'user', content: message });
         input.value = '';
+        
+        // 清空已选商品（已添加到消息中）
+        dialogueSelectedItems = [];
+        updateApplyTemplateButton();
     }
     
     showLoading();
@@ -117,14 +243,11 @@ async function sendMessage() {
         const data = await sendDialogueMessage(dialogueMessages);
         dialogueMessages.push({ role: 'assistant', content: data.response });
         renderDialogueMessages();
-        
-        // 如果有推荐商品，添加到消息中
-        if (data.recommendations && data.recommendations.length > 0) {
-            // 推荐商品会在renderDialogueMessages中显示
-        }
     } catch (error) {
         alert('发送消息失败：' + error.message);
-        dialogueMessages.pop(); // 移除失败的消息
+        if (message) {
+            dialogueMessages.pop(); // 移除失败的消息
+        }
     } finally {
         hideLoading();
     }
