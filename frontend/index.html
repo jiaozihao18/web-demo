@@ -82,7 +82,10 @@
             <div class="dialogue-container">
                 <div class="dialogue-header">
                     <h2>对话窗口</h2>
-                    <button id="dialogue-refresh-items" class="btn btn-small">选择商品</button>
+                    <div style="display: flex; gap: 10px;">
+                        <button id="dialogue-refresh-items" class="btn btn-small">🔄 刷新商品</button>
+                        <button id="dialogue-clear" class="btn btn-small btn-secondary">🗑️ 清空对话</button>
+                    </div>
                 </div>
                 <div id="dialogue-messages" class="dialogue-messages"></div>
                 <div class="dialogue-input-area">
@@ -118,6 +121,21 @@
                     <div class="quick-buttons">
                         <button id="category-more" class="btn btn-small">更多推荐</button>
                         <button id="category-change" class="btn btn-small">换类型</button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 换类型选择模态框 -->
+            <div id="category-change-modal" class="modal">
+                <div class="modal-content">
+                    <span class="close" id="category-change-modal-close">&times;</span>
+                    <h2>选择新类型</h2>
+                    <select id="category-change-select" class="select-field" style="width: 100%; margin: 20px 0;">
+                        <option value="">请选择类型...</option>
+                    </select>
+                    <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px;">
+                        <button id="category-change-cancel" class="btn btn-secondary">取消</button>
+                        <button id="category-change-confirm" class="btn btn-primary">确认</button>
                     </div>
                 </div>
             </div>

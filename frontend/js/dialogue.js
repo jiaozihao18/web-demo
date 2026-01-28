@@ -1,7 +1,8 @@
 /**
  * 功能2：对话式推荐
  */
-import { getRandomItems, initDialogue, sendDialogueMessage } from './api.js';
+import { getRandomItems, initDialogue, sendDialogueMessage, normalizeDialogueInput } from './api.js';
+import { showLoading, hideLoading, handleError } from './utils.js';
 
 let dialogueMessages = [];
 let dialogueSelectedItems = [];
@@ -19,10 +20,14 @@ function setupDialogueEventListeners() {
             sendMessage();
         }
     });
-    document.getElementById('dialogue-refresh-items').addEventListener('click', () => {
-        document.getElementById('dialogue-item-selection').style.display = 
-            document.getElementById('dialogue-item-selection').style.display === 'none' ? 'grid' : 'none';
+    document.getElementById('dialogue-refresh-items').addEventListener('click', async () => {
+        const container = document.getElementById('dialogue-item-selection');
+        // 刷新商品列表
+        await loadDialogueItems();
+        // 显示商品选择列表
+        container.style.display = container.style.display === 'none' ? 'grid' : 'grid';
     });
+    document.getElementById('dialogue-clear').addEventListener('click', clearDialogue);
     document.getElementById('dialogue-apply-template').addEventListener('click', applyDialogueTemplate);
     document.getElementById('dialogue-like').addEventListener('click', () => {
         sendFeedback('like');
@@ -107,12 +112,17 @@ function updateApplyTemplateButton() {
 
 async function applyDialogueTemplate() {
     if (dialogueSelectedItems.length === 0) {
-        alert('请先选择商品');
+        handleError('请先选择商品');
         return;
     }
     
     showLoading();
     try {
+        // 先调用规范化接口获取模板化的输入
+        const selectedAsins = dialogueSelectedItems.map(item => item.parent_asin);
+        const normalizeResult = await normalizeDialogueInput('', selectedAsins, 'history');
+        
+        // 使用规范化后的输入初始化对话
         const history = dialogueSelectedItems.map(item => item.parent_asin);
         const data = await initDialogue(history);
         dialogueMessages = data.messages;
@@ -124,7 +134,7 @@ async function applyDialogueTemplate() {
         
         renderDialogueMessages();
     } catch (error) {
-        alert('应用模板失败：' + error.message);
+        handleError(error, '应用模板失败');
     } finally {
         hideLoading();
     }
@@ -152,66 +162,60 @@ function extractItemsFromMessage(message) {
     return extractedItems;
 }
 
+function replaceItemNamesWithSid(message, selectedItems, currentItems) {
+    /**
+     * 将消息中的商品名称替换为sid
+     * 优先使用已选商品，然后使用当前商品列表
+     */
+    let processedMessage = message;
+    
+    // 合并已选商品和当前商品列表
+    const allItems = [...selectedItems, ...currentItems];
+    
+    // 去重（按parent_asin）
+    const uniqueItems = [];
+    const seenAsins = new Set();
+    allItems.forEach(item => {
+        if (!seenAsins.has(item.parent_asin)) {
+            seenAsins.add(item.parent_asin);
+            uniqueItems.push(item);
+        }
+    });
+    
+    // 替换商品名称（《标题》格式）为商品sid
+    uniqueItems.forEach(item => {
+        const titlePattern = new RegExp(`《${item.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}》`, 'g');
+        if (item.semantic_id) {
+            processedMessage = processedMessage.replace(titlePattern, `商品${item.semantic_id}`);
+        }
+    });
+    
+    return processedMessage;
+}
+
 async function sendMessage() {
     const input = document.getElementById('dialogue-input');
-    const message = input.value.trim();
+    let message = input.value.trim();
     
     if (!message && dialogueMessages.length === 0) {
-        alert('请先选择商品或输入消息');
+        handleError('请先选择商品或输入消息');
         return;
     }
     
-    // 如果这是第一条消息，需要初始化对话
+    // 将用户输入中的商品名称替换为sid
+    if (message) {
+        message = replaceItemNamesWithSid(message, dialogueSelectedItems, dialogueCurrentItems);
+    }
+    
+    // 如果这是第一条消息，直接发送，不使用模板
     if (dialogueMessages.length === 0) {
-        // 从输入框和已选商品中提取商品信息
-        const itemsFromMessage = extractItemsFromMessage(message || '');
-        const allItems = [...dialogueSelectedItems, ...itemsFromMessage];
-        
-        // 去重
-        const uniqueItems = [];
-        allItems.forEach(item => {
-            if (!uniqueItems.find(i => i.parent_asin === item.parent_asin)) {
-                uniqueItems.push(item);
-            }
-        });
-        
-        if (uniqueItems.length > 0) {
-            // 使用商品初始化对话
-            showLoading();
-            try {
-                const history = uniqueItems.map(item => item.parent_asin);
-                const initData = await initDialogue(history);
-                dialogueMessages = initData.messages;
-                
-                // 如果输入框中有额外文字（除了商品名称），添加为用户消息
-                let remainingMessage = message;
-                uniqueItems.forEach(item => {
-                    remainingMessage = remainingMessage.replace(`《${item.title}》`, '').trim();
-                });
-                
-                if (remainingMessage) {
-                    dialogueMessages.push({ role: 'user', content: remainingMessage });
-                    // 发送这条消息
-                    const data = await sendDialogueMessage(dialogueMessages);
-                    dialogueMessages.push({ role: 'assistant', content: data.response });
-                }
-                
-                // 清空输入框和已选商品
-                input.value = '';
-                dialogueSelectedItems = [];
-                updateApplyTemplateButton();
-                
-                renderDialogueMessages();
-            } catch (error) {
-                alert('发送消息失败：' + error.message);
-            } finally {
-                hideLoading();
-            }
-            return;
-        } else if (message) {
-            // 如果没有商品，但有消息，直接发送
+        if (message) {
             dialogueMessages.push({ role: 'user', content: message });
             input.value = '';
+            
+            // 清空已选商品（已添加到消息中）
+            dialogueSelectedItems = [];
+            updateApplyTemplateButton();
             
             showLoading();
             try {
@@ -219,13 +223,13 @@ async function sendMessage() {
                 dialogueMessages.push({ role: 'assistant', content: data.response });
                 renderDialogueMessages();
             } catch (error) {
-                alert('发送消息失败：' + error.message);
+                handleError(error, '发送消息失败');
                 dialogueMessages.pop();
             } finally {
                 hideLoading();
             }
-            return;
         }
+        return;
     }
     
     // 普通消息发送（对话已初始化）
@@ -244,7 +248,7 @@ async function sendMessage() {
         dialogueMessages.push({ role: 'assistant', content: data.response });
         renderDialogueMessages();
     } catch (error) {
-        alert('发送消息失败：' + error.message);
+        handleError(error, '发送消息失败');
         if (message) {
             dialogueMessages.pop(); // 移除失败的消息
         }
@@ -255,30 +259,35 @@ async function sendMessage() {
 
 async function sendFeedback(type) {
     if (dialogueMessages.length === 0) {
-        alert('请先初始化对话');
+        handleError('请先初始化对话');
         return;
     }
     
     // 获取最后一个助手推荐的商品标题
     const lastAssistantMessage = [...dialogueMessages].reverse().find(m => m.role === 'assistant');
     if (!lastAssistantMessage) {
-        alert('请先等待助手推荐');
+        handleError('请先等待助手推荐');
         return;
     }
     
-    // 简单的反馈消息
-    const feedback = type === 'like' ? '不错，再推荐一些类似的。' : '我不太喜欢，换一个吧。';
-    
-    dialogueMessages.push({ role: 'user', content: feedback });
     showLoading();
-    
     try {
+        // 调用规范化接口获取随机模板
+        const inputType = type === 'like' ? 'feedback_like' : 'feedback_dislike';
+        const normalizeResult = await normalizeDialogueInput(lastAssistantMessage.content, null, inputType);
+        const feedback = normalizeResult.normalized_input;
+        
+        dialogueMessages.push({ role: 'user', content: feedback });
+        
         const data = await sendDialogueMessage(dialogueMessages);
         dialogueMessages.push({ role: 'assistant', content: data.response });
         renderDialogueMessages();
     } catch (error) {
-        alert('发送反馈失败：' + error.message);
-        dialogueMessages.pop();
+        handleError(error, '发送反馈失败');
+        // 如果规范化失败，移除刚才添加的消息
+        if (dialogueMessages.length > 0 && dialogueMessages[dialogueMessages.length - 1].role === 'user') {
+            dialogueMessages.pop();
+        }
     } finally {
         hideLoading();
     }
@@ -325,11 +334,18 @@ function extractRecommendationsFromMessage(message) {
     return matches ? matches.map(m => m.replace('商品', '')) : [];
 }
 
-function showLoading() {
-    document.getElementById('loading').classList.remove('hidden');
+function clearDialogue() {
+    if (dialogueMessages.length === 0) {
+        return;
+    }
+    
+    if (confirm('确定要清空所有对话记录吗？')) {
+        dialogueMessages = [];
+        dialogueSelectedItems = [];
+        document.getElementById('dialogue-input').value = '';
+        updateApplyTemplateButton();
+        renderDialogueMessages();
+    }
 }
 
-function hideLoading() {
-    document.getElementById('loading').classList.add('hidden');
-}
 

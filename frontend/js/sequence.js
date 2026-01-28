@@ -2,6 +2,7 @@
  * 功能1：序列推荐
  */
 import { getRandomItems, recommendSequence, recommendWithReason, getSampleSequences, judgeRecommendations } from './api.js';
+import { showLoading, hideLoading, handleError } from './utils.js';
 
 let selectedItems = [];
 let currentItems = [];
@@ -77,7 +78,7 @@ async function loadItems() {
         currentItems = data.items;
         renderItems(data.items, 'item-selection', true);
     } catch (error) {
-        alert('加载商品失败：' + error.message);
+        handleError(error, '加载商品失败');
     } finally {
         hideLoading();
     }
@@ -239,7 +240,7 @@ function clearHistory() {
 
 async function generateRecommend() {
     if (selectedItems.length === 0) {
-        alert('请先选择商品');
+        handleError('请先选择商品');
         return;
     }
     
@@ -274,7 +275,7 @@ async function generateRecommend() {
             }
         }
     } catch (error) {
-        alert('生成推荐失败：' + error.message);
+        handleError(error, '生成推荐失败');
     } finally {
         hideLoading();
     }
@@ -282,12 +283,12 @@ async function generateRecommend() {
 
 async function generateJudge() {
     if (selectedItems.length === 0) {
-        alert('请先选择商品并生成推荐');
+        handleError('请先选择商品并生成推荐');
         return;
     }
     
     if (!lastRecommendations.llm4rec && !lastRecommendations.recbole) {
-        alert('请先生成推荐结果');
+        handleError('请先生成推荐结果');
         return;
     }
     
@@ -299,7 +300,7 @@ async function generateJudge() {
         // 显示评比结果
         displayJudgeResult(result);
     } catch (error) {
-        alert('评比失败：' + error.message);
+        handleError(error, '评比失败');
     } finally {
         hideLoading();
     }
@@ -309,7 +310,7 @@ function displayJudgeResult(result) {
     // 查找推荐结果区域
     const recommendationsSection = document.querySelector('.section:has(#llm-recommendations)');
     if (!recommendationsSection) {
-        alert('无法找到显示区域');
+        handleError('无法找到显示区域');
         return;
     }
     
@@ -386,7 +387,7 @@ function displayJudgeResult(result) {
 
 async function generateReason() {
     if (selectedItems.length === 0) {
-        alert('请先选择商品');
+        handleError('请先选择商品');
         return;
     }
     
@@ -419,18 +420,10 @@ async function generateReason() {
         
         modal.style.display = 'block';
     } catch (error) {
-        alert('生成推荐理由失败：' + error.message);
+        handleError(error, '生成推荐理由失败');
     } finally {
         hideLoading();
     }
-}
-
-function showLoading() {
-    document.getElementById('loading').classList.remove('hidden');
-}
-
-function hideLoading() {
-    document.getElementById('loading').classList.add('hidden');
 }
 
 async function loadSampleSequences() {
@@ -486,11 +479,12 @@ async function loadSampleSequences() {
         
         renderSampleSequences();
     } catch (error) {
-        const errorMsg = error.message || '未知错误';
+        const errorMsg = error?.message || '未知错误';
         container.innerHTML = `<div style="text-align: center; padding: 20px; color: #ff4757;">
             ❌ 加载失败: ${errorMsg}<br>
             <button onclick="location.reload()" style="margin-top: 10px; padding: 8px 16px; background: #667eea; color: white; border: none; border-radius: 5px; cursor: pointer;">刷新页面</button>
         </div>`;
+        handleError(error, '加载示例序列失败');
     }
 }
 

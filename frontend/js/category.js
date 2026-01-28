@@ -1,7 +1,8 @@
 /**
  * 功能3：基于兴趣的推荐
  */
-import { getCategoryTypes, queryCategory } from './api.js';
+import { getCategoryTypes, queryCategory, normalizeCategoryInput } from './api.js';
+import { showLoading, hideLoading, handleError } from './utils.js';
 
 let categoryMessages = [];
 let categoryTypes = [];
@@ -27,11 +28,37 @@ function setupCategoryEventListeners() {
         sendCategoryFeedback('more');
     });
     document.getElementById('category-change').addEventListener('click', () => {
-        const select = document.getElementById('category-select');
+        showCategoryChangeModal();
+    });
+    
+    // 换类型模态框相关事件
+    const changeModal = document.getElementById('category-change-modal');
+    const changeModalClose = document.getElementById('category-change-modal-close');
+    const changeModalCancel = document.getElementById('category-change-cancel');
+    const changeModalConfirm = document.getElementById('category-change-confirm');
+    
+    changeModalClose.addEventListener('click', () => {
+        changeModal.style.display = 'none';
+    });
+    
+    changeModalCancel.addEventListener('click', () => {
+        changeModal.style.display = 'none';
+    });
+    
+    changeModalConfirm.addEventListener('click', () => {
+        const select = document.getElementById('category-change-select');
         if (select.value) {
             sendCategoryFeedback('change', select.value);
+            changeModal.style.display = 'none';
         } else {
-            alert('请先选择类型');
+            handleError('请先选择类型');
+        }
+    });
+    
+    // 点击模态框外部关闭
+    window.addEventListener('click', (e) => {
+        if (e.target === changeModal) {
+            changeModal.style.display = 'none';
         }
     });
 }
@@ -41,6 +68,7 @@ async function loadCategoryTypes() {
         const data = await getCategoryTypes();
         categoryTypes = data.types;
         
+        // 填充主选择框
         const select = document.getElementById('category-select');
         select.innerHTML = '<option value="">请选择类型...</option>';
         categoryTypes.forEach(type => {
@@ -49,24 +77,44 @@ async function loadCategoryTypes() {
             option.textContent = type;
             select.appendChild(option);
         });
+        
+        // 填充换类型模态框的选择框
+        const changeSelect = document.getElementById('category-change-select');
+        changeSelect.innerHTML = '<option value="">请选择类型...</option>';
+        categoryTypes.forEach(type => {
+            const option = document.createElement('option');
+            option.value = type;
+            option.textContent = type;
+            changeSelect.appendChild(option);
+        });
     } catch (error) {
         console.error('加载类型失败：', error);
     }
 }
 
+function showCategoryChangeModal() {
+    const modal = document.getElementById('category-change-modal');
+    modal.style.display = 'block';
+    // 重置选择
+    document.getElementById('category-change-select').value = '';
+}
+
 async function sendCategoryQuery(category) {
-    const message = `我想看${category}类型的电影。`;
-    categoryMessages = [
-        { role: 'user', content: message }
-    ];
-    
     showLoading();
     try {
+        // 使用模板函数生成消息
+        const normalizeResult = await normalizeCategoryInput(category, 'query');
+        const message = normalizeResult.normalized_input;
+        
+        categoryMessages = [
+            { role: 'user', content: message }
+        ];
+        
         const data = await queryCategory(categoryMessages, null, category);
         categoryMessages.push({ role: 'assistant', content: data.response });
         renderCategoryMessages();
     } catch (error) {
-        alert('查询失败：' + error.message);
+        handleError(error, '查询失败');
     } finally {
         hideLoading();
     }
@@ -89,7 +137,7 @@ async function sendCategoryMessage() {
         categoryMessages.push({ role: 'assistant', content: data.response });
         renderCategoryMessages();
     } catch (error) {
-        alert('发送消息失败：' + error.message);
+        handleError(error, '发送消息失败');
         categoryMessages.pop();
     } finally {
         hideLoading();
@@ -98,29 +146,37 @@ async function sendCategoryMessage() {
 
 async function sendCategoryFeedback(type, newCategory = null) {
     if (categoryMessages.length === 0) {
-        alert('请先选择类型并开始对话');
+        handleError('请先选择类型并开始对话');
         return;
     }
     
-    let message;
-    if (type === 'more') {
-        message = '还有更多推荐吗？';
-    } else if (type === 'change' && newCategory) {
-        message = `我想换一个类型，看看${newCategory}。`;
-    } else {
-        return;
-    }
-    
-    categoryMessages.push({ role: 'user', content: message });
     showLoading();
-    
     try {
+        let message;
+        if (type === 'more') {
+            // 调用后端API获取"更多推荐"的随机模板
+            const normalizeResult = await normalizeCategoryInput('', 'more');
+            message = normalizeResult.normalized_input;
+        } else if (type === 'change' && newCategory) {
+            // 调用后端API获取"换类型"的随机模板
+            const normalizeResult = await normalizeCategoryInput(newCategory, 'change');
+            message = normalizeResult.normalized_input;
+        } else {
+            hideLoading();
+            return;
+        }
+        
+        categoryMessages.push({ role: 'user', content: message });
+        
         const data = await queryCategory(categoryMessages, null, newCategory);
         categoryMessages.push({ role: 'assistant', content: data.response });
         renderCategoryMessages();
     } catch (error) {
-        alert('发送反馈失败：' + error.message);
-        categoryMessages.pop();
+        handleError(error, '发送反馈失败');
+        // 如果规范化失败，移除刚才添加的消息
+        if (categoryMessages.length > 0 && categoryMessages[categoryMessages.length - 1].role === 'user') {
+            categoryMessages.pop();
+        }
     } finally {
         hideLoading();
     }
@@ -146,11 +202,4 @@ function renderCategoryMessages() {
     container.scrollTop = container.scrollHeight;
 }
 
-function showLoading() {
-    document.getElementById('loading').classList.remove('hidden');
-}
-
-function hideLoading() {
-    document.getElementById('loading').classList.add('hidden');
-}
 

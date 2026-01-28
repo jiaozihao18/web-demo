@@ -51,16 +51,16 @@ def format_history_item(sid: str, title: str) -> str:
 
 
 TASK8_USER_HISTORY_TEMPLATES = [
-    lambda sids, titles: f"我最近看了{', '.join([format_history_item(sid, title) for sid, title in zip(sids[:3], titles[:3])])}，能给我推荐一些类似的吗？",
-    lambda sids, titles: f"我最近看了{', '.join([format_history_item(sid, title) for sid, title in zip(sids[:3], titles[:3])])}，有什么推荐的吗？",
-    lambda sids, titles: f"我最近看了{', '.join([format_history_item(sid, title) for sid, title in zip(sids[:3], titles[:3])])}，帮我推荐一下吧。",
-    lambda sids, titles: f"我最近看了{', '.join([format_history_item(sid, title) for sid, title in zip(sids[:3], titles[:3])])}，还想看类似的，有推荐吗？",
-    lambda sids, titles: f"我最近看了{', '.join([format_history_item(sid, title) for sid, title in zip(sids[:3], titles[:3])])}，有什么好的推荐？",
+    lambda sids, titles: f"我最近看了{', '.join([format_history_item(sid, title) for sid, title in zip(sids, titles)])}，能给我推荐一些类似的吗？",
+    lambda sids, titles: f"我最近看了{', '.join([format_history_item(sid, title) for sid, title in zip(sids, titles)])}，有什么推荐的吗？",
+    lambda sids, titles: f"我最近看了{', '.join([format_history_item(sid, title) for sid, title in zip(sids, titles)])}，帮我推荐一下吧。",
+    lambda sids, titles: f"我最近看了{', '.join([format_history_item(sid, title) for sid, title in zip(sids, titles)])}，还想看类似的，有推荐吗？",
+    lambda sids, titles: f"我最近看了{', '.join([format_history_item(sid, title) for sid, title in zip(sids, titles)])}，有什么好的推荐？",
 ]
 
 
 TASK8_USER_FEEDBACK_LIKE_TEMPLATES = [
-    lambda title: f"我喜欢《{title}》，还有类似的吗？",
+    lambda title: f"我喜欢《{title}》，还有类似的吗？" if title else "不错，再推荐一些类似的。",
     lambda title: f"不错，再推荐一些类似的。",
     lambda title: f"这个很好，还有更多推荐吗？",
 ]
@@ -68,7 +68,7 @@ TASK8_USER_FEEDBACK_LIKE_TEMPLATES = [
 
 TASK8_USER_FEEDBACK_DISLIKE_TEMPLATES = [
     lambda title: f"我不太喜欢，换一个吧。",
-    lambda title: f"《{title}》不太合我口味，推荐别的。",
+    lambda title: f"《{title}》不太合我口味，推荐别的。" if title else "我不太喜欢，换一个吧。",
     lambda title: f"这个不太适合我，换一个。",
 ]
 

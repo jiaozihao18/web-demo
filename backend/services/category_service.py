@@ -55,11 +55,20 @@ class CategoryService:
             device=self.device
         )
         
-        # 清理文本：替换semantic_id为title，去掉特殊标记
+        # 清理文本：替换semantic_id和title为统一格式，去掉特殊标记
         def sid_to_item(sid_str):
             return self.data_service.get_item_by_sid(sid_str)
         
-        cleaned_response = clean_text(assistant_response, sid_to_title_func=None, sid_to_item_func=sid_to_item)
+        def title_to_item(title):
+            return self.data_service.get_item_by_title(title)
+        
+        cleaned_response = clean_text(
+            assistant_response, 
+            sid_to_title_func=None, 
+            sid_to_item_func=sid_to_item,
+            title_to_item_func=title_to_item,
+            format_style='title_asin'
+        )
         
         # 提取推荐商品（使用原始响应，因为提取需要sid）
         recommendations = extract_recommendations_from_response(
@@ -80,29 +89,55 @@ class CategoryService:
         input_type: "query" | "more" | "change"
         返回: {"normalized_input": "...", "matched_category": "...", "template_used": "...", "suggestions": [...]}
         """
-        # 尝试匹配类型
-        matched_category = None
-        for cat_name in TYPE_DICT.keys():
-            if cat_name in user_input:
-                matched_category = cat_name
-                break
-        
-        if matched_category:
-            if input_type == "query":
-                normalized = build_task9_user_query_message(matched_category)
-            elif input_type == "more":
-                normalized = build_task9_user_more_message()
-            elif input_type == "change":
-                normalized = build_task9_user_change_message(matched_category)
-            else:
-                normalized = user_input
-            
+        # 对于 "more" 类型，直接返回模板
+        if input_type == "more":
+            normalized = build_task9_user_more_message()
             return {
                 "normalized_input": normalized,
-                "matched_category": matched_category,
-                "template_used": f"user_{input_type}_templates",
+                "matched_category": None,
+                "template_used": "user_more_templates",
                 "suggestions": []
             }
+        
+        # 对于 "change" 类型，如果 user_input 是类型名称，直接使用
+        if input_type == "change" and user_input:
+            # user_input 可能是类型名称
+            matched_category = None
+            # 先检查是否直接匹配类型名称
+            if user_input in TYPE_DICT.keys():
+                matched_category = user_input
+            else:
+                # 尝试从输入中匹配类型
+                for cat_name in TYPE_DICT.keys():
+                    if cat_name in user_input:
+                        matched_category = cat_name
+                        break
+            
+            if matched_category:
+                normalized = build_task9_user_change_message(matched_category)
+                return {
+                    "normalized_input": normalized,
+                    "matched_category": matched_category,
+                    "template_used": "user_change_templates",
+                    "suggestions": []
+                }
+        
+        # 对于 "query" 类型，尝试匹配类型
+        if input_type == "query":
+            matched_category = None
+            for cat_name in TYPE_DICT.keys():
+                if cat_name in user_input:
+                    matched_category = cat_name
+                    break
+            
+            if matched_category:
+                normalized = build_task9_user_query_message(matched_category)
+                return {
+                    "normalized_input": normalized,
+                    "matched_category": matched_category,
+                    "template_used": "user_query_templates",
+                    "suggestions": []
+                }
         
         # 如果无法匹配，返回建议
         suggestions = [

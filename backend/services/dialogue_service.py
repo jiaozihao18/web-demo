@@ -54,11 +54,20 @@ class DialogueService:
             device=self.device
         )
         
-        # 清理文本：替换semantic_id为parent_asin (title)格式，去掉特殊标记
+        # 清理文本：替换semantic_id和title为统一格式，去掉特殊标记
         def sid_to_item(sid_str):
             return self.data_service.get_item_by_sid(sid_str)
         
-        cleaned_response = clean_text(assistant_response, sid_to_title_func=None, sid_to_item_func=sid_to_item, format_style='asin_title')
+        def title_to_item(title):
+            return self.data_service.get_item_by_title(title)
+        
+        cleaned_response = clean_text(
+            assistant_response, 
+            sid_to_title_func=None, 
+            sid_to_item_func=sid_to_item,
+            title_to_item_func=title_to_item,
+            format_style='title_asin'
+        )
         messages.append({"role": "assistant", "content": cleaned_response})
         
         # 提取推荐商品（使用原始响应，因为提取需要sid）
@@ -94,11 +103,22 @@ class DialogueService:
             device=self.device
         )
         
-        # 清理文本：替换semantic_id为parent_asin (title)格式，去掉特殊标记
+        # 清理文本：替换semantic_id和title为统一格式，去掉特殊标记
+        # 能解析的sid就解析，能解析的title也解析，不能解析的保持原样
         def sid_to_item(sid_str):
             return self.data_service.get_item_by_sid(sid_str)
         
-        cleaned_response = clean_text(assistant_response, sid_to_title_func=None, sid_to_item_func=sid_to_item, format_style='asin_title')
+        def title_to_item(title):
+            return self.data_service.get_item_by_title(title)
+        
+        # 清理和替换能解析的sid和title
+        cleaned_response = clean_text(
+            assistant_response, 
+            sid_to_title_func=None, 
+            sid_to_item_func=sid_to_item,
+            title_to_item_func=title_to_item,
+            format_style='title_asin'
+        )
         
         # 提取推荐商品（使用原始响应，因为提取需要sid）
         recommendations = extract_recommendations_from_response(
@@ -125,8 +145,8 @@ class DialogueService:
         返回: {"normalized_input": "...", "template_used": "...", "suggestions": [...]}
         """
         if input_type == "history" and selected_items:
-            # 基于选择的商品生成规范化输入
-            items = self.data_service.get_items_by_parent_asin_list(selected_items[:3])
+            # 基于选择的商品生成规范化输入（使用所有商品，不限制数量）
+            items = self.data_service.get_items_by_parent_asin_list(selected_items)
             if items:
                 sids = [item["semantic_id"] for item in items]
                 titles = [item["title"] for item in items]
@@ -134,6 +154,47 @@ class DialogueService:
                 return {
                     "normalized_input": normalized,
                     "template_used": "user_history_templates",
+                    "suggestions": []
+                }
+        elif input_type == "feedback_like":
+            # 从用户输入中提取商品标题，生成喜欢反馈模板
+            # 尝试从输入中提取商品标题（可能在《》中）
+            import re
+            title_match = re.search(r'《([^》]+)》', user_input)
+            if title_match:
+                title = title_match.group(1)
+                normalized = build_task8_user_feedback_like(title)
+                return {
+                    "normalized_input": normalized,
+                    "template_used": "user_feedback_like_templates",
+                    "suggestions": []
+                }
+            else:
+                # 如果没有找到标题，使用默认模板（不传title参数）
+                normalized = build_task8_user_feedback_like("")
+                return {
+                    "normalized_input": normalized,
+                    "template_used": "user_feedback_like_templates",
+                    "suggestions": []
+                }
+        elif input_type == "feedback_dislike":
+            # 从用户输入中提取商品标题，生成不喜欢反馈模板
+            import re
+            title_match = re.search(r'《([^》]+)》', user_input)
+            if title_match:
+                title = title_match.group(1)
+                normalized = build_task8_user_feedback_dislike(title)
+                return {
+                    "normalized_input": normalized,
+                    "template_used": "user_feedback_dislike_templates",
+                    "suggestions": []
+                }
+            else:
+                # 如果没有找到标题，使用默认模板（不传title参数）
+                normalized = build_task8_user_feedback_dislike("")
+                return {
+                    "normalized_input": normalized,
+                    "template_used": "user_feedback_dislike_templates",
                     "suggestions": []
                 }
         

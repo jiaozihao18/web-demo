@@ -105,6 +105,22 @@ class DataService:
         return [item for pa in parent_asin_list 
                 if (item := self.get_item_by_parent_asin(pa))]
     
+    def get_item_by_title(self, title: str) -> Optional[Dict]:
+        """根据title获取商品信息（用于处理《xxx》格式）"""
+        result = self.item_df.filter(pl.col("标题") == title)
+        if len(result) == 0:
+            return None
+        
+        row = result.row(0, named=True)
+        return {
+            "parent_asin": row.get("parent_asin", ""),
+            "semantic_id": row.get("semantic_id", ""),
+            "title": row.get("标题", ""),
+            "categories": row.get("类型", []),
+            "story": row.get("故事情节", ""),
+            "image_url": row.get("图片URL", "") if "图片URL" in row else ""
+        }
+    
     def get_sample_sequences(self, count: int = 10, min_length: int = 3, max_length: int = 10) -> List[Dict]:
         """
         获取示例序列（用于前端展示）

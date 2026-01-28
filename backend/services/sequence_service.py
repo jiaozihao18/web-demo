@@ -136,11 +136,20 @@ class SequenceService:
             if item:
                 recommended_item = item
         
-        # 清理文本：替换semantic_id为title，去掉特殊标记
+        # 清理文本：替换semantic_id和title为统一格式，去掉特殊标记
         def sid_to_item(sid_str):
             return self.data_service.get_item_by_sid(sid_str)
         
-        reason = clean_text(reason, sid_to_title_func=None, sid_to_item_func=sid_to_item)
+        def title_to_item(title):
+            return self.data_service.get_item_by_title(title)
+        
+        reason = clean_text(
+            reason, 
+            sid_to_title_func=None, 
+            sid_to_item_func=sid_to_item,
+            title_to_item_func=title_to_item,
+            format_style='title_asin'
+        )
         
         return {
             "reason": reason,

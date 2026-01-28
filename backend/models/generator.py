@@ -319,14 +319,15 @@ def _try_get_item(sid_to_item_func, sid_formats: List[str], format_style: str) -
     return ""
 
 
-def clean_text(text: str, sid_to_title_func=None, sid_to_item_func=None, format_style='title_asin') -> str:
+def clean_text(text: str, sid_to_title_func=None, sid_to_item_func=None, title_to_item_func=None, format_style='title_asin') -> str:
     """
-    清理文本：替换semantic_id为title，去掉特殊标记
+    清理文本：替换semantic_id和title为统一格式，去掉特殊标记
     
     Args:
         text: 需要清理的文本
         sid_to_title_func: 可选的函数，接受sid返回title，如果为None则只清理标记
         sid_to_item_func: 可选的函数，接受sid返回item字典（包含title和parent_asin）
+        title_to_item_func: 可选的函数，接受title返回item字典（包含title和parent_asin），用于处理《xxx》格式
         format_style: 显示格式，'title_asin' 表示 "title (parent_asin)"，'asin_title' 表示 "parent_asin (title)"
     
     Returns:
@@ -411,6 +412,19 @@ def clean_text(text: str, sid_to_title_func=None, sid_to_item_func=None, format_
                     return title
             return m.group(0)
         cleaned = re.sub(pattern_goods, replace_goods, cleaned)
+    
+    # 处理《xxx》格式的title，替换为 title (parent_asin) 格式
+    if title_to_item_func:
+        pattern_title = r'《([^》]+)》'
+        def replace_title(match):
+            title = match.group(1)
+            item = title_to_item_func(title)
+            if item:
+                result = _format_item_text(item, format_style)
+                if result:
+                    return result
+            return match.group(0)  # 如果找不到，保持原样
+        cleaned = re.sub(pattern_title, replace_title, cleaned)
     
     return cleaned.strip()
 
